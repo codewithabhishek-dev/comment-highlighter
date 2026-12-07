@@ -9,14 +9,95 @@ Code comments often hold TODOs, warnings, explanations, and references. Comment 
 - Highlight exactly the text you select inside a comment, like a marker pen: a vivid background directly behind the selected characters, in one of six colors (yellow, cyan, green, orange, pink, purple) or any color you configure. Nothing else is decorated: no borders, padding or whole-line background, and the font, size and weight are unchanged. The highlighted text is shown in black or white, whichever reads better on the color.
 - Highlights follow your text: they move when you add or delete lines above them, and they are restored when you reopen the file.
 - Remove one highlight, or clear a whole file after confirming.
-- Browse, search, open, and remove saved highlights from the **My Highlights** Activity Bar view.
+- Browse, search, filter, open, and remove saved highlights from the **My Highlights** Activity Bar view.
+- Organize highlights with five built-in categories or create custom categories.
+- Choose a preset color or create a custom color for individual highlights and categories.
+- Change or remove categories and colors from saved highlights without changing their text or position.
 - Works with line and block comments in 40+ languages (see [Supported Languages](#supported-languages)).
+
+## My Highlights
+
+The **My Highlights** view is an Activity Bar panel that shows every saved highlight from the workspace.
+
+- Highlights are grouped by file and show a preview, line number, category, and highlight color.
+- Click a highlight to open its file, navigate to the exact range, and select the highlighted text.
+- Use the search button to find highlights by highlighted text, file name, or category name.
+- Use the filter button to show highlights from one category or only uncategorized highlights.
+- Use the refresh button to reload highlights and category changes.
+- Right-click a highlight to assign or remove a category, change its color, or delete only that highlight.
+
+The tree keeps the existing file-grouped view, so highlights remain easy to find while also supporting category filtering.
+
+## Highlight categories
+
+The extension includes these built-in categories:
+
+| Category | Associated color |
+|---|---|
+| Important | Yellow |
+| Bug | Red |
+| Review | Blue |
+| Learning | Green |
+| TODO | Purple |
+
+Assigning a category also applies that category's color. Changing a category color later updates the decorations of highlights assigned to that category.
+
+### Creating and managing categories
+
+1. Open **My Highlights** in the Activity Bar.
+2. Click **Manage Highlight Categories** in the view title bar, or run **Manage Highlight Categories** from the Command Palette.
+3. Choose **Create category**, **Edit custom category**, or **Delete custom category**.
+4. Enter a unique category name and choose a category color.
+
+Category names must be unique. Built-in categories cannot be renamed or deleted. Deleting a custom category asks for confirmation; the affected highlights remain saved, keep their current colors, and become uncategorized.
+
+### Assigning a category to a highlight
+
+1. Select comment text in the editor.
+2. Run **Highlight Comment with Category or Color** from the Command Palette, or run **Highlight Comment** and choose a category when prompted.
+3. Select one of the built-in categories, a custom category, or an uncategorized color.
+
+To change or remove a category from a saved highlight:
+
+1. Open **My Highlights**.
+2. Right-click the highlight.
+3. Choose **Set Highlight Category**.
+4. Select a category or choose **Remove category**.
+
+## Custom colors
+
+You can use a preset color or open a native color picker.
+
+### Add a highlight with a custom color
+
+1. Select comment text inside a comment.
+2. Run **Highlight Comment with Custom Color** from the Command Palette.
+3. Choose a color in the color picker and apply it.
+
+You can also right-click the selected comment text and choose **Highlight Comment with Custom Color**.
+
+### Change a saved highlight's color
+
+1. Open **My Highlights**.
+2. Right-click the saved highlight.
+3. Choose **Set Custom Highlight Color**.
+4. Pick a color and apply it.
+
+The existing **Change Highlight Color** action also provides preset colors and a custom-color entry. Custom colors are stored with the highlight and remain available after VS Code restarts.
+
+### Choose a custom category color
+
+1. Run **Manage Highlight Categories**.
+2. Create or edit a custom category.
+3. Choose **Choose a custom color…** in the color picker.
+4. Select a color and apply it.
 
 ## Usage
 
 1. Open a file that contains comments.
 2. Select text **inside a comment**. For example, in `// TODO: Fix this bug`, select `Fix this bug`.
-3. Press `Ctrl+Alt+H` (Windows/Linux) or `Cmd+Alt+H` (macOS), then choose a category or color when prompted.
+3. Press `Ctrl+Alt+H` (Windows/Linux) or `Cmd+Alt+H` (macOS).
+4. If no default `commentHighlighter.highlightColor` setting is configured, choose a category, preset color, or custom color.
 
 The selection may include the comment marker, indentation, or run to the start of the next line (for example when you select a whole line with `Shift+Down`). The marker itself is never highlighted. If you select several consecutive `//` or `#` comment lines, each line is highlighted separately, so the markers of the later lines stay clear. A selection that includes any code is rejected.
 
@@ -47,7 +128,7 @@ Custom colors use a small VS Code webview with the native HTML color input. Choo
 
 ### My Highlights
 
-Open the **My Highlights** icon in the Activity Bar to browse highlights grouped by file. Use the view's search button to filter by highlighted text or file name as you type, and its refresh button to reload the tree. Each entry shows a shortened preview, line number, and saved color.
+Open the **My Highlights** icon in the Activity Bar to browse highlights grouped by file. Use the view's search button to filter by highlighted text, file name, or category name as you type. Use the filter button to show one category or only uncategorized highlights. Use the refresh button to reload the tree. Each entry shows a shortened preview, category, line number, and saved color.
 
 Highlighting text that already has a highlight in another color changes its color. If the cursor sits exactly between two touching highlights, nothing is removed; select the text of the one you want to remove.
 
@@ -61,7 +142,12 @@ Highlighting text that already has a highlight in another color changes its colo
 |---|---|---|---|
 | Highlight Comment | `Ctrl+Alt+H` | `Cmd+Alt+H` | Highlight the selected comment text |
 | Highlight Comment with Category or Color | | | Choose a built-in/custom category or color for the selected comment text |
+| Highlight Comment with Custom Color | | | Open the custom color picker for the selected comment text |
 | Manage Highlight Categories | | | Create, edit, or delete custom categories |
+| Filter My Highlights by Category | | | Filter the sidebar to a category or uncategorized highlights |
+| Set Highlight Category | | | Assign or remove a category on a My Highlights entry |
+| Change Highlight Color | | | Choose a preset or custom color for a My Highlights entry |
+| Set Custom Highlight Color | | | Open the custom color picker for a My Highlights entry |
 | Remove Highlight | `Ctrl+Alt+Shift+H` | `Cmd+Alt+Shift+H` | Remove the highlight under the cursor or selection |
 | Remove All Highlights in File | | | Remove every highlight in the current file (asks first) |
 

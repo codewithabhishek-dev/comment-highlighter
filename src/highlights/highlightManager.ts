@@ -337,7 +337,7 @@ export function registerHighlightManager(_context: vscode.ExtensionContext): vsc
       const input = vscode.window.createInputBox();
       searchInput = input;
       input.value = provider.searchQuery;
-      input.placeholder = 'Search highlights by text or file name';
+      input.placeholder = 'Search highlights by text, file name, or category';
       input.prompt = 'Search My Highlights';
       input.onDidChangeValue(value => provider.setSearchQuery(value));
       input.onDidHide(() => {
