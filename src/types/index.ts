@@ -10,8 +10,8 @@ import * as vscode from 'vscode';
 export interface HighlightOptions {
   /** Background color for the highlight (hex or CSS color name) */
   color: string;
-  /** Optional: custom decoration type key for caching */
-  decorationKey?: string;
+  /** Optional category linked to this highlight */
+  categoryId?: string;
 }
 
 /**
@@ -32,18 +32,11 @@ export interface CommentRange {
 export interface CommentDetectionResult {
   /** Whether the selection is inside a comment */
   isInComment: boolean;
-  /** The comment range if found */
+  /** The first (or only) range to highlight, if the selection is in a comment */
   commentRange?: CommentRange;
+  /** Every range to highlight: one per comment line, or one for a block comment */
+  ranges?: vscode.Range[];
   /** The selected text */
   selectedText: string;
 }
 
-/**
- * Decoration cache entry
- */
-export interface DecorationCacheEntry {
-  /** The decoration type */
-  decorationType: vscode.TextEditorDecorationType;
-  /** Color key used for caching */
-  colorKey: string;
-}

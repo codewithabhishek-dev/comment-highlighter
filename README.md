@@ -6,24 +6,50 @@ Code comments often hold TODOs, warnings, explanations, and references. Comment 
 
 ## Features
 
-- Highlight selected text inside a comment with a background color
-- Remove a highlight from a selection, or clear all highlights at once
-- Customize the highlight color in settings
-- Works with line comments in 30+ programming languages
-- Only highlights comment content, never your code
+- Highlight exactly the text you select inside a comment, like a marker pen: a vivid background directly behind the selected characters, in one of six colors (yellow, cyan, green, orange, pink, purple) or any color you configure. Nothing else is decorated: no borders, padding or whole-line background, and the font, size and weight are unchanged. The highlighted text is shown in black or white, whichever reads better on the color.
+- Highlights follow your text: they move when you add or delete lines above them, and they are restored when you reopen the file.
+- Remove one highlight, or clear a whole file after confirming.
+- Browse, search, open, and remove saved highlights from the **My Highlights** Activity Bar view.
+- Works with line and block comments in 40+ languages (see [Supported Languages](#supported-languages)).
 
 ## Usage
 
 1. Open a file that contains comments.
 2. Select text **inside a comment**. For example, in `// TODO: Fix this bug`, select `Fix this bug`.
-3. Press `Ctrl+Alt+H` (Windows/Linux) or `Cmd+Alt+H` (macOS).
+3. Press `Ctrl+Alt+H` (Windows/Linux) or `Cmd+Alt+H` (macOS), then choose a category or color when prompted.
 
-The selected text is highlighted. You can also run **Highlight Comment** from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`).
+The selection may include the comment marker, indentation, or run to the start of the next line (for example when you select a whole line with `Shift+Down`). The marker itself is never highlighted. If you select several consecutive `//` or `#` comment lines, each line is highlighted separately, so the markers of the later lines stay clear. A selection that includes any code is rejected.
+
+You can also right-click the selection and choose **Highlight Comment** to pick a color from the menu, or run **Highlight Comment** from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`).
+
+Use **Highlight Comment with Category or Color** from the Command Palette to choose a category even when a default highlight color is configured. The **My Highlights** view lets you change a saved highlight's category or color later, filter by category, and manage custom categories. Custom categories and highlight colors are saved in the extension's existing global state.
+
+To open the custom color chooser directly, run **Highlight Comment with Custom Color** with comment text selected, or use **Set Custom Highlight Color** from a highlight's context menu in **My Highlights**. In category/color pickers, **Choose a custom color…** is the first option.
+
+The built-in categories are **Important**, **Bug**, **Review**, **Learning**, and **TODO**. Choose **Manage Highlight Categories** to create, edit, or delete custom categories. Deleting a custom category asks for confirmation; assigned highlights keep their current colors and become uncategorized. A category color change updates the decorations of its assigned highlights.
+
+Custom colors use a small VS Code webview with the native HTML color input. Choosing a custom color for a highlight or category stores the resulting hex color in the existing highlight record or category state.
+
+| Built-in category | Color |
+|---|---|
+| Important | Yellow |
+| Bug | Red |
+| Review | Blue |
+| Learning | Green |
+| TODO | Purple |
 
 ### Removing highlights
 
-- Select highlighted text and press `Ctrl+Alt+Shift+H` (`Cmd+Alt+Shift+H` on macOS) to remove that highlight.
-- Press the same shortcut with no selection to remove all highlights.
+- Put the cursor in a highlight, or select all or part of it, and press `Ctrl+Alt+Shift+H` (`Cmd+Alt+Shift+H` on macOS). Only the highlight under the cursor or selection is removed. If there is none, nothing is removed and a message says so.
+- The same action is in the right-click menu as **Remove Highlight**, shown when the cursor or selection is on a highlight.
+- To clear a whole file, run **Remove All Highlights in File** from the Command Palette. It asks for confirmation first.
+- In **My Highlights**, use the item menu to remove one highlight or click an entry to open its file and select the highlighted text.
+
+### My Highlights
+
+Open the **My Highlights** icon in the Activity Bar to browse highlights grouped by file. Use the view's search button to filter by highlighted text or file name as you type, and its refresh button to reload the tree. Each entry shows a shortened preview, line number, and saved color.
+
+Highlighting text that already has a highlight in another color changes its color. If the cursor sits exactly between two touching highlights, nothing is removed; select the text of the one you want to remove.
 
 ## Example
 
@@ -34,19 +60,24 @@ The selected text is highlighted. You can also run **Highlight Comment** from th
 | Command | Shortcut (Windows/Linux) | Shortcut (macOS) | Description |
 |---|---|---|---|
 | Highlight Comment | `Ctrl+Alt+H` | `Cmd+Alt+H` | Highlight the selected comment text |
-| Remove Highlight | `Ctrl+Alt+Shift+H` | `Cmd+Alt+Shift+H` | Remove the selected highlight, or all highlights if nothing is selected |
+| Highlight Comment with Category or Color | | | Choose a built-in/custom category or color for the selected comment text |
+| Manage Highlight Categories | | | Create, edit, or delete custom categories |
+| Remove Highlight | `Ctrl+Alt+Shift+H` | `Cmd+Alt+Shift+H` | Remove the highlight under the cursor or selection |
+| Remove All Highlights in File | | | Remove every highlight in the current file (asks first) |
 
 ## Settings
 
 | Setting | Default | Description |
 |---|---|---|
-| `commentHighlighter.highlightColor` | `#ffff00` | Background color used for highlights |
+| `commentHighlighter.highlightColor` | empty | Color that **Highlight Comment** applies directly: a hex value (`#rgb` or `#rrggbb`) or a CSS color name such as `orange`. When it is empty, you pick a color each time. An invalid value shows a warning. The color submenu in the context menu always uses the color you click. |
+| `commentHighlighter.showNotifications` | `true` | Show a message after highlighting or removing highlights. Warnings, and messages that explain why nothing happened, are always shown. |
 
 Example `settings.json`:
 
 ```json
 {
-  "commentHighlighter.highlightColor": "#ffff00"
+  "commentHighlighter.highlightColor": "orange",
+  "commentHighlighter.showNotifications": false
 }
 ```
 
@@ -54,23 +85,53 @@ You can also open **Settings** and search for "Comment Highlighter".
 
 ## Supported Languages
 
-| Language | Comment token |
+| Language | Comments recognized |
 |---|---|
-| JavaScript, TypeScript, Java, C, C++, C#, Go, Rust, PHP | `//` |
-| Python, Ruby, Shell, YAML | `#` |
-| SQL | `--` |
-| HTML, XML, Markdown | `<!-- -->` |
-| CSS, SCSS, Less | `/* */` or `//` |
+| JavaScript, TypeScript (including JSX/TSX), Java, C, C++, C#, Go, Rust, Swift, Kotlin, Scala, Dart | `//` and `/* */` |
+| JSON with comments (`jsonc`), JSON | `//` (and `/* */` in `jsonc`) |
+| PHP | `//`, `#` (not `#[Attribute]`) and `/* */`, only inside `<?php ... ?>` |
+| Python, Ruby (also `=begin`/`=end`), Shell (`shellscript`), PowerShell (also `<# #>`), YAML, R, Perl, Elixir, Julia, Dockerfile | `#` |
+| SQL | `--` and `/* */` |
+| Lua, Haskell, Elm | `--` and block comments |
+| HTML, Vue, Svelte | `<!-- -->`, plus `//` and `/* */` inside `<script>` and `/* */` (or `//` for SCSS/Less) inside `<style>` |
+| XML, Markdown | `<!-- -->` |
+| CSS | `/* */` |
+| SCSS, Less | `//` and `/* */` |
+| Clojure, Scheme, Racket, Common Lisp | `;` |
+| OCaml, F# | `(* *)` |
+| Erlang | `%` |
 
-Other languages that use these comment styles are supported as well.
+Languages that are not listed are not supported.
+
+## How it works and limitations
+
+- Comments are found by scanning the file and skipping string and character literals, so a `#` or `//` inside a string (for example `"#tag"` in Python or `"http://x"` in JavaScript) is not treated as a comment. Shell and YAML only start a comment at a word boundary, Dockerfile only at the start of a line.
+- The scan is a lexer, not a full parser. It does not know regular-expression literals (`/a\/\/b/`), heredocs, Rust raw strings (`r#"..."#`), or code nested inside template-literal placeholders (`${ ... }`); a comment marker in one of those can be mistaken for a comment.
+- Highlights are saved per file in VS Code's global storage and restored when you reopen the file. They follow your edits. If a file was changed outside VS Code in the meantime, each highlight is looked up again by its text, and dropped (not guessed) when its text can no longer be found unambiguously.
+- Highlights of files you rename follow the file; those of deleted files are removed.
+- Untitled (unsaved) files and read-only views such as Git diffs work during the session, but their highlights are not saved, and highlights in an untitled file are lost when you save it under a name.
+- Several VS Code windows share the same saved highlights. Each window saves only the files it changed, and picks up other windows' changes when it regains focus. If two windows change the same file at the same time, the later save wins for that file.
+- Highlights of different colors that only partly overlap are drawn on top of each other.
 
 ## Requirements
 
-Visual Studio Code 1.xx or later.
+Visual Studio Code 1.85.0 or later.
+
+## Development
+
+Requires Node.js 22 or later.
+
+```bash
+npm ci            # install dependencies
+npm run compile   # build to out/
+npm test          # run the unit tests
+npm run lint      # ESLint
+npm run package   # build the .vsix
+```
 
 ## Issues and Feedback
 
-Found a bug or have a feature request? Please open an issue on the [GitHub repository](https://github.com/your-username/comment-highlighter/issues).
+Found a bug or have a feature request? Please open an issue on the [GitHub repository](https://github.com/codewithabhishek-dev/comment-highlighter/issues).
 
 ## License
 

@@ -3,18 +3,33 @@
  */
 
 import * as vscode from 'vscode';
-import { registerHighlightCommand, registerColorHighlightCommands } from './commands/highlight';
-import { registerRemoveHighlightCommand } from './commands/removeHighlight';
+import {
+  registerHighlightCommand,
+  registerColorHighlightCommands,
+  registerHighlightWithCategoryCommand,
+  registerHighlightWithCustomColorCommand
+} from './commands/highlight';
+import { registerRemoveHighlightCommand, registerRemoveAllHighlightsCommand } from './commands/removeHighlight';
 import { 
   disposeAllDecorations, 
-  revalidateHighlights, 
+  trackDocumentChanges,
+  reconcileDocument,
+  flushPendingSave,
   restoreHighlightsForEditor,
-  getHighlightColor,
   setExtensionContext,
   loadHighlightsFromStorage,
-  isRangeHighlighted
+  hasHighlightInRange,
+  onDidChangeHighlights,
+  renameDocumentHighlights,
+  deleteDocumentHighlights,
+  pruneMissingFiles,
+  syncFromStorage,
+  closeDocument
 } from './utils/decorations';
-import { isRangeInComment, detectCommentSync } from './utils/commentDetection';
+import { isRangeInComment, detectCommentSync, clearCommentCache } from './utils/commentDetection';
+import { registerHighlightManager } from './highlights/highlightManager';
+import { registerCategoryCommands } from './highlights/categoryCommands';
+import { initializeCategoryStore, syncCategoriesFromStorage } from './highlights/categoryStore';
 
 /**
  * Context key for when selection is in a comment
@@ -34,17 +49,41 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   
   // Initialize persistence
   setExtensionContext(context);
+  initializeCategoryStore(context.globalState);
   
   // Load highlights from storage
   await loadHighlightsFromStorage();
   
   // Register commands
   const highlightCommand = registerHighlightCommand(context);
+  const highlightWithCategoryCommand = registerHighlightWithCategoryCommand(context);
+  const highlightWithCustomColorCommand = registerHighlightWithCustomColorCommand(context);
   const removeHighlightCommand = registerRemoveHighlightCommand(context);
+  const removeAllHighlightsCommand = registerRemoveAllHighlightsCommand(context);
   const colorCommands = registerColorHighlightCommands(context);
+  const highlightManager = registerHighlightManager(context);
+  const categoryCommands = registerCategoryCommands();
   
   // Add to subscriptions for proper cleanup
-  context.subscriptions.push(highlightCommand, removeHighlightCommand, ...colorCommands);
+  context.subscriptions.push(
+    highlightCommand,
+    highlightWithCategoryCommand,
+    highlightWithCustomColorCommand,
+    removeHighlightCommand,
+    removeAllHighlightsCommand,
+    ...colorCommands,
+    ...highlightManager,
+    ...categoryCommands
+  );
+  
+  // Forget highlights of files deleted outside VS Code (runs in the background)
+  void pruneMissingFiles();
+  
+  // Documents that are already open (VS Code restored them before activation)
+  // may have been modified outside the editor since highlights were saved
+  for (const document of vscode.workspace.textDocuments) {
+    reconcileDocument(document, isRangeInComment);
+  }
   
   // Restore highlights for all currently visible editors
   for (const editor of vscode.window.visibleTextEditors) {
@@ -52,11 +91,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   }
   
   // Track document changes to revalidate highlights
-  const onDidChangeTextDocument = vscode.workspace.onDidChangeTextDocument(async (event) => {
-    const editor = vscode.window.visibleTextEditors.find(e => e.document === event.document);
-    if (editor) {
-      await revalidateHighlights(editor, isRangeInComment);
-    }
+  // Highlights follow edits in every loaded document, visible or not
+  const onDidChangeTextDocument = vscode.workspace.onDidChangeTextDocument((event) => {
+    trackDocumentChanges(event, isRangeInComment);
   });
   
   // Restore highlights when editor becomes visible
@@ -68,36 +105,41 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   
   // Restore highlights when a document is opened (handles VS Code reload)
   const onDidOpenTextDocument = vscode.workspace.onDidOpenTextDocument((document) => {
+    // The file may have changed on disk since the highlights were saved
+    reconcileDocument(document, isRangeInComment);
     const editor = vscode.window.visibleTextEditors.find(e => e.document === document);
     if (editor) {
       restoreHighlightsForEditor(editor);
     }
   });
   
-  // Update context key for context menu visibility
+  // Update context keys for context menu visibility:
+  // - inComment: the (single, non-empty) selection is inside a comment
+  // - hasHighlight: the cursor/selection is on an existing highlight (partial
+  //   overlap counts); a selection must also be inside a comment, matching
+  //   what the Remove Highlight command accepts
   const updateContextKey = (editor: vscode.TextEditor | undefined) => {
-    if (!editor || editor.selection.isEmpty) {
-      vscode.commands.executeCommand('setContext', IN_COMMENT_CONTEXT_KEY, false);
-      vscode.commands.executeCommand('setContext', HAS_HIGHLIGHT_CONTEXT_KEY, false);
-      return;
+    let inComment = false;
+    let hasHighlight = false;
+    
+    if (editor && editor.selections.length === 1) {
+      const selection = editor.selection;
+      if (!selection.isEmpty) {
+        inComment = detectCommentSync(editor, selection).isInComment;
+      }
+      hasHighlight = (selection.isEmpty || inComment) && hasHighlightInRange(editor.document, selection);
     }
     
-    // Use synchronous detection for context key (fast)
-    const result = detectCommentSync(editor, editor.selection);
-    vscode.commands.executeCommand('setContext', IN_COMMENT_CONTEXT_KEY, result.isInComment);
-    
-    // Check if selection has a highlight
-    if (result.isInComment && result.commentRange) {
-      const highlightInfo = isRangeHighlighted(editor, result.commentRange.range);
-      vscode.commands.executeCommand('setContext', HAS_HIGHLIGHT_CONTEXT_KEY, highlightInfo.highlighted);
-    } else {
-      vscode.commands.executeCommand('setContext', HAS_HIGHLIGHT_CONTEXT_KEY, false);
-    }
+    vscode.commands.executeCommand('setContext', IN_COMMENT_CONTEXT_KEY, inComment);
+    vscode.commands.executeCommand('setContext', HAS_HIGHLIGHT_CONTEXT_KEY, hasHighlight);
   };
   
   // Update on selection change
   const onDidChangeTextEditorSelection = vscode.window.onDidChangeTextEditorSelection((event) => {
-    updateContextKey(event.textEditor);
+    // Selection changes in editors that are not the active one must not change the menu state
+    if (event.textEditor === vscode.window.activeTextEditor) {
+      updateContextKey(event.textEditor);
+    }
   });
   
   // Update on active editor change
@@ -105,16 +147,55 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     updateContextKey(editor);
   });
   
+  // Highlights can change without the selection changing (edits, add/remove);
+  // refresh the keys shortly after, coalescing bursts of changes
+  let contextTimer: NodeJS.Timeout | undefined;
+  const onHighlightsChanged = onDidChangeHighlights(() => {
+    if (contextTimer) {
+      clearTimeout(contextTimer);
+    }
+    contextTimer = setTimeout(() => {
+      contextTimer = undefined;
+      updateContextKey(vscode.window.activeTextEditor);
+    }, 100);
+  });
+  
   // Initial check
   updateContextKey(vscode.window.activeTextEditor);
   
-  // Also update when text editor visible ranges change (e.g., scrolling)
-  const onDidChangeTextEditorVisibleRanges = vscode.window.onDidChangeTextEditorVisibleRanges((event) => {
-    updateContextKey(event.textEditor);
+  // Release per-document state; untitled documents forget their highlights so a
+  // new untitled file never inherits them
+  const onDidCloseTextDocument = vscode.workspace.onDidCloseTextDocument((document) => {
+    closeDocument(document);
+    clearCommentCache(document.uri.toString());
+  });
+  
+  // Pick up highlight changes made by other VS Code windows when this one is focused
+  const onDidChangeWindowState = vscode.window.onDidChangeWindowState((state) => {
+    if (state.focused) {
+      void Promise.all([syncFromStorage(), syncCategoriesFromStorage()]);
+    }
+  });
+  
+  // Keep stored highlights attached to files that are renamed or deleted
+  const onDidRenameFiles = vscode.workspace.onDidRenameFiles((event) => {
+    for (const file of event.files) {
+      void renameDocumentHighlights(file.oldUri.toString(), file.newUri.toString());
+    }
+  });
+  const onDidDeleteFiles = vscode.workspace.onDidDeleteFiles((event) => {
+    for (const uri of event.files) {
+      void deleteDocumentHighlights(uri.toString());
+    }
   });
   
   context.subscriptions.push(
-    onDidChangeTextEditorVisibleRanges,
+    onHighlightsChanged,
+    { dispose: () => { if (contextTimer) { clearTimeout(contextTimer); } } },
+    onDidRenameFiles,
+    onDidDeleteFiles,
+    onDidCloseTextDocument,
+    onDidChangeWindowState,
     onDidChangeTextDocument,
     onDidChangeVisibleTextEditors,
     onDidOpenTextDocument,
@@ -126,7 +207,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 /**
  * Deactivates the extension
  */
-export function deactivate(): void {
+export async function deactivate(): Promise<void> {
   console.log('Comment Highlighter extension is deactivating');
+  await flushPendingSave();
   disposeAllDecorations();
 }

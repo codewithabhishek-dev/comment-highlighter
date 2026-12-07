@@ -1,331 +1,161 @@
 /**
- * Comment detection logic - determines if a selection is inside a comment
- * Uses hardcoded comment tokens for reliable, fast detection
+ * Comment detection - determines if a selection is inside a comment.
+ *
+ * Uses a lexical scan of the document (see commentScanner.ts) instead of
+ * searching lines for comment tokens, so comment markers inside strings are
+ * ignored. Scan results are cached per document version.
  */
 
 import * as vscode from 'vscode';
-import { CommentDetectionResult, CommentRange } from '../types';
+import { CommentDetectionResult } from '../types';
+import { getSyntax } from './commentSyntax';
+import { CommentRegion, findRegionContaining, scanComments } from './commentScanner';
 
-/**
- * Hardcoded comment tokens for common languages
- * This is used as the primary detection method since VS Code doesn't expose
- * a getLanguageConfiguration API for extensions
- */
-function getCommentTokens(languageId: string): { lineComment?: string; blockCommentStart?: string; blockCommentEnd?: string } {
-  const commentConfig: Record<string, { lineComment?: string; blockCommentStart?: string; blockCommentEnd?: string }> = {
-    'javascript': { lineComment: '//', blockCommentStart: '/*', blockCommentEnd: '*/' },
-    'typescript': { lineComment: '//', blockCommentStart: '/*', blockCommentEnd: '*/' },
-    'python': { lineComment: '#' },
-    'java': { lineComment: '//', blockCommentStart: '/*', blockCommentEnd: '*/' },
-    'csharp': { lineComment: '//', blockCommentStart: '/*', blockCommentEnd: '*/' },
-    'cpp': { lineComment: '//', blockCommentStart: '/*', blockCommentEnd: '*/' },
-    'c': { lineComment: '//', blockCommentStart: '/*', blockCommentEnd: '*/' },
-    'go': { lineComment: '//', blockCommentStart: '/*', blockCommentEnd: '*/' },
-    'rust': { lineComment: '//', blockCommentStart: '/*', blockCommentEnd: '*/' },
-    'php': { lineComment: '//', blockCommentStart: '/*', blockCommentEnd: '*/' },
-    'ruby': { lineComment: '#' },
-    'swift': { lineComment: '//', blockCommentStart: '/*', blockCommentEnd: '*/' },
-    'kotlin': { lineComment: '//', blockCommentStart: '/*', blockCommentEnd: '*/' },
-    'scala': { lineComment: '//', blockCommentStart: '/*', blockCommentEnd: '*/' },
-    'html': { blockCommentStart: '<!--', blockCommentEnd: '-->' },
-    'xml': { blockCommentStart: '<!--', blockCommentEnd: '-->' },
-    'css': { blockCommentStart: '/*', blockCommentEnd: '*/' },
-    'scss': { lineComment: '//', blockCommentStart: '/*', blockCommentEnd: '*/' },
-    'less': { lineComment: '//', blockCommentStart: '/*', blockCommentEnd: '*/' },
-    'json': { lineComment: '//' },
-    'yaml': { lineComment: '#' },
-    'yml': { lineComment: '#' },
-    'markdown': { blockCommentStart: '<!--', blockCommentEnd: '-->' },
-    'sql': { lineComment: '--' },
-    'shell': { lineComment: '#' },
-    'bash': { lineComment: '#' },
-    'powershell': { lineComment: '#' },
-    'dockerfile': { lineComment: '#' },
-    'r': { lineComment: '#' },
-    'julia': { lineComment: '#' },
-    'perl': { lineComment: '#' },
-    'lua': { lineComment: '--', blockCommentStart: '--[[', blockCommentEnd: ']]' },
-    'haskell': { lineComment: '--', blockCommentStart: '{-', blockCommentEnd: '-}' },
-    'elm': { lineComment: '--', blockCommentStart: '{-', blockCommentEnd: '-}' },
-    'fsharp': { lineComment: '//', blockCommentStart: '(*', blockCommentEnd: '*)' },
-    'ocaml': { blockCommentStart: '(*', blockCommentEnd: '*)' },
-    'clojure': { lineComment: ';' },
-    'scheme': { lineComment: ';' },
-    'racket': { lineComment: ';' },
-    'commonlisp': { lineComment: ';' },
-    'erlang': { lineComment: '%' },
-    'elixir': { lineComment: '#' },
-    'dart': { lineComment: '//', blockCommentStart: '/*', blockCommentEnd: '*/' },
-    'vue': { blockCommentStart: '<!--', blockCommentEnd: '-->' },
-    'svelte': { blockCommentStart: '<!--', blockCommentEnd: '-->' },
-  };
-  
-  return commentConfig[languageId.toLowerCase()] || {};
+interface CacheEntry {
+  version: number;
+  languageId: string;
+  regions: CommentRegion[];
 }
 
-/**
- * Checks if a position is inside a line comment
- */
-function isInLineComment(
-  document: vscode.TextDocument,
-  position: vscode.Position,
-  lineComment: string
-): { isInComment: boolean; commentStart: number; commentEnd: number } {
-  const line = document.lineAt(position.line);
-  const lineText = line.text;
-  const commentIndex = lineText.indexOf(lineComment);
-  
-  if (commentIndex === -1) {
-    return { isInComment: false, commentStart: -1, commentEnd: -1 };
-  }
-  
-  const charPosition = position.character;
-  // Allow selection from the comment token onwards (>= instead of >)
-  const inComment = charPosition >= commentIndex + lineComment.length;
-  
-  return { 
-    isInComment: inComment, 
-    commentStart: commentIndex + lineComment.length,
-    commentEnd: lineText.length
-  };
-}
+const MAX_CACHED_DOCUMENTS = 16;
+const scanCache = new Map<string, CacheEntry>();
 
 /**
- * Checks if a position is inside a block comment (single-line only)
+ * Returns the comments of a document, or undefined when its language is not supported
  */
-function isInBlockComment(
-  document: vscode.TextDocument,
-  position: vscode.Position,
-  blockStart: string,
-  blockEnd: string
-): { isInComment: boolean; commentStart: number; commentEnd: number } {
-  const line = document.lineAt(position.line);
-  const lineText = line.text;
-  const startIndex = lineText.indexOf(blockStart);
-  const endIndex = lineText.indexOf(blockEnd);
-  
-  if (startIndex === -1 || endIndex === -1 || endIndex <= startIndex) {
-    return { isInComment: false, commentStart: -1, commentEnd: -1 };
+function getRegions(document: vscode.TextDocument): CommentRegion[] | undefined {
+  const syntax = getSyntax(document.languageId);
+  if (!syntax) {
+    return undefined;
   }
-  
-  const charPosition = position.character;
-  // Allow selection from the block start token onwards (>= instead of >)
-  const inComment = charPosition >= startIndex + blockStart.length && charPosition <= endIndex;
-  
-  return { 
-    isInComment: inComment, 
-    commentStart: startIndex + blockStart.length,
-    commentEnd: endIndex
-  };
+
+  const key = document.uri.toString();
+  const cached = scanCache.get(key);
+  if (cached && cached.version === document.version && cached.languageId === document.languageId) {
+    return cached.regions;
+  }
+
+  const regions = scanComments(document.getText(), syntax);
+  scanCache.delete(key);
+  scanCache.set(key, { version: document.version, languageId: document.languageId, regions });
+  if (scanCache.size > MAX_CACHED_DOCUMENTS) {
+    scanCache.delete(scanCache.keys().next().value as string);
+  }
+  return regions;
 }
 
-/**
- * Checks if a range is inside a line comment
- */
-function isRangeInLineComment(
-  document: vscode.TextDocument,
-  range: vscode.Range,
-  lineComment: string
-): { isInComment: boolean; commentStart: number; commentEnd: number } {
-  const startCheck = isInLineComment(document, range.start, lineComment);
-  const endCheck = isInLineComment(document, range.end, lineComment);
-  
-  if (startCheck.isInComment && endCheck.isInComment && 
-      startCheck.commentStart === endCheck.commentStart) {
-    return { 
-      isInComment: true, 
-      commentStart: startCheck.commentStart,
-      commentEnd: startCheck.commentEnd
-    };
+/** Forgets the cached scan of a document (call when it is closed). */
+export function clearCommentCache(uri?: string): void {
+  if (uri === undefined) {
+    scanCache.clear();
+  } else {
+    scanCache.delete(uri);
   }
-  
-  return { isInComment: false, commentStart: -1, commentEnd: -1 };
 }
 
-/**
- * Checks if a range is inside a block comment (single-line only)
- */
-function isRangeInBlockComment(
-  document: vscode.TextDocument,
-  range: vscode.Range,
-  blockStart: string,
-  blockEnd: string
-): { isInComment: boolean; commentStart: number; commentEnd: number } {
-  const startCheck = isInBlockComment(document, range.start, blockStart, blockEnd);
-  const endCheck = isInBlockComment(document, range.end, blockStart, blockEnd);
-  
-  if (startCheck.isInComment && endCheck.isInComment && 
-      startCheck.commentStart === endCheck.commentStart) {
-    return { 
-      isInComment: true, 
-      commentStart: startCheck.commentStart,
-      commentEnd: startCheck.commentEnd
-    };
-  }
-  
-  return { isInComment: false, commentStart: -1, commentEnd: -1 };
-}
+const isBlank = (s: string): boolean => s.trim().length === 0;
+const leadingWhitespace = (s: string): number => s.length - s.trimStart().length;
+const trailingWhitespace = (s: string): number => s.length - s.trimEnd().length;
 
 /**
- * Finds the boundaries of a multi-line block comment containing the given position
- * Scans backwards for blockStart and forwards for blockEnd
- */
-function findMultiLineBlockCommentBounds(
-  document: vscode.TextDocument,
-  position: vscode.Position,
-  blockStart: string,
-  blockEnd: string
-): { startLine: number; startChar: number; endLine: number; endChar: number } | null {
-  const text = document.getText();
-  const offset = document.offsetAt(position);
-  
-  // Find the last blockStart before the position
-  let lastStartIndex = -1;
-  let searchIndex = 0;
-  while (true) {
-    const found = text.indexOf(blockStart, searchIndex);
-    if (found === -1 || found >= offset) {
-      break;
-    }
-    lastStartIndex = found;
-    searchIndex = found + blockStart.length;
-  }
-  
-  if (lastStartIndex === -1) {
-    return null;
-  }
-  
-  // Find the first blockEnd after the lastStartIndex
-  const endIndex = text.indexOf(blockEnd, lastStartIndex + blockStart.length);
-  if (endIndex === -1) {
-    return null;
-  }
-  
-  // Check if position is within this block comment
-  if (offset >= lastStartIndex + blockStart.length && offset <= endIndex) {
-    const startPos = document.positionAt(lastStartIndex + blockStart.length);
-    const endPos = document.positionAt(endIndex);
-    return {
-      startLine: startPos.line,
-      startChar: startPos.character,
-      endLine: endPos.line,
-      endChar: endPos.character
-    };
-  }
-  
-  return null;
-}
-
-/**
- * Checks if a range is inside a multi-line block comment
- */
-function isRangeInMultiLineBlockComment(
-  document: vscode.TextDocument,
-  range: vscode.Range,
-  blockStart: string,
-  blockEnd: string
-): { isInComment: boolean; commentRange?: vscode.Range } {
-  // Check if both start and end of selection are within the same multi-line block comment
-  const startBounds = findMultiLineBlockCommentBounds(document, range.start, blockStart, blockEnd);
-  const endBounds = findMultiLineBlockCommentBounds(document, range.end, blockStart, blockEnd);
-  
-  if (startBounds && endBounds && 
-      startBounds.startLine === endBounds.startLine && 
-      startBounds.startChar === endBounds.startChar &&
-      startBounds.endLine === endBounds.endLine && 
-      startBounds.endChar === endBounds.endChar) {
-    // Both positions are in the same block comment
-    const commentRange = new vscode.Range(
-      startBounds.startLine, startBounds.startChar,
-      endBounds.endLine, endBounds.endChar
-    );
-    return { isInComment: true, commentRange };
-  }
-  
-  return { isInComment: false };
-}
-
-/**
- * Main comment detection using hardcoded tokens
- * This is synchronous and fast
+ * Detects whether a selection lies inside comments and returns the exact
+ * text to highlight, one range per comment.
+ *
+ * - Whitespace around the selection is ignored when deciding whether it is in a comment.
+ * - The highlighted ranges are exactly the selected text; only comment markers (and
+ *   the padding next to them) are left out.
+ * - A selection ending at column 0 of a later line is treated as ending on the previous line.
+ * - Selecting comment markers is allowed; the markers themselves are not part
+ *   of the highlighted ranges.
+ * - Several consecutive line comments yield one range per line, so the second
+ *   line's marker is never highlighted. A block comment yields a single range.
+ * - If any non-blank part of the selection is outside a comment, it is not in a comment.
  */
 function detectCommentInternal(
   document: vscode.TextDocument,
   selection: vscode.Selection
 ): CommentDetectionResult {
-  const languageId = document.languageId;
   const selectedText = document.getText(selection);
-  
-  if (selection.isEmpty || selectedText.trim().length === 0) {
+
+  if (selection.isEmpty || isBlank(selectedText)) {
     return { isInComment: false, selectedText: '' };
   }
-  
-  const tokens = getCommentTokens(languageId);
-  
-  // Try line comment first
-  if (tokens.lineComment) {
-    const result = isRangeInLineComment(document, selection, tokens.lineComment);
-    if (result.isInComment) {
-      const commentRange = new vscode.Range(
-        selection.start.line,
-        selection.start.character,
-        selection.end.line,
-        selection.end.character
-      );
-      return {
-        isInComment: true,
-        commentRange: {
-          range: commentRange,
-          commentSyntax: tokens.lineComment,
-          isBlockComment: false,
-        },
-        selectedText,
-      };
-    }
+
+  const notInComment: CommentDetectionResult = { isInComment: false, selectedText };
+  const regions = getRegions(document);
+  if (!regions || regions.length === 0) {
+    return notInComment;
   }
-  
-  // Try block comment (single-line only)
-  if (tokens.blockCommentStart && tokens.blockCommentEnd) {
-    const result = isRangeInBlockComment(document, selection, tokens.blockCommentStart, tokens.blockCommentEnd);
-    if (result.isInComment) {
-      const commentRange = new vscode.Range(
-        selection.start.line,
-        selection.start.character,
-        selection.end.line,
-        selection.end.character
-      );
-      return {
-        isInComment: true,
-        commentRange: {
-          range: commentRange,
-          commentSyntax: `${tokens.blockCommentStart}...${tokens.blockCommentEnd}`,
-          isBlockComment: true,
-        },
-        selectedText,
-      };
+
+  // A selection ending at column 0 of a later line adds an empty piece for that line,
+  // which is skipped below, so it behaves as if it ended on the previous line.
+  const endPosition = selection.end;
+
+  const segments: vscode.Range[] = [];
+  let segmentRegion: CommentRegion | undefined;
+  let syntaxLabel = '';
+  let isBlockComment = false;
+
+  for (let line = selection.start.line; line <= endPosition.line; line++) {
+    const lineText = document.lineAt(line).text;
+    const from = line === selection.start.line ? selection.start.character : 0;
+    const to = line === endPosition.line ? Math.min(endPosition.character, lineText.length) : lineText.length;
+    const piece = lineText.slice(from, to);
+    if (isBlank(piece)) {
+      continue;
     }
-    
-    // Try multi-line block comment
-    const multiLineResult = isRangeInMultiLineBlockComment(document, selection, tokens.blockCommentStart, tokens.blockCommentEnd);
-    if (multiLineResult.isInComment && multiLineResult.commentRange) {
-      return {
-        isInComment: true,
-        commentRange: {
-          range: multiLineResult.commentRange,
-          commentSyntax: `${tokens.blockCommentStart}...${tokens.blockCommentEnd}`,
-          isBlockComment: true,
-        },
-        selectedText,
-      };
+
+    const pieceStart = from + leadingWhitespace(piece);
+    const pieceEnd = to - trailingWhitespace(piece);
+    const lineOffset = document.offsetAt(new vscode.Position(line, 0));
+
+    const region = findRegionContaining(regions, lineOffset + pieceStart, lineOffset + pieceEnd);
+    if (!region) {
+      return notInComment;
     }
+
+    // The highlighted text is exactly what was selected on this line. Only when a
+    // comment marker clips the selection are the marker and the padding after it
+    // (or before the closing marker) left out.
+    let start = from;
+    let end = to;
+    if (lineOffset + start < region.contentStart) {
+      start = region.contentStart - lineOffset;
+      start += leadingWhitespace(lineText.slice(start, Math.max(start, end)));
+    }
+    if (lineOffset + end > region.contentEnd) {
+      end = region.contentEnd - lineOffset;
+      end -= trailingWhitespace(lineText.slice(Math.min(start, end), end));
+    }
+    if (end <= start) {
+      continue; // only a marker on this line
+    }
+
+    if (region === segmentRegion && region.isBlock) {
+      const previous = segments[segments.length - 1];
+      segments[segments.length - 1] = new vscode.Range(previous.start, new vscode.Position(line, end));
+    } else {
+      segments.push(new vscode.Range(line, start, line, end));
+    }
+    segmentRegion = region;
+    syntaxLabel = region.syntax;
+    isBlockComment = region.isBlock;
   }
-  
-  return { isInComment: false, selectedText };
+
+  if (segments.length === 0) {
+    return notInComment;
+  }
+
+  return {
+    isInComment: true,
+    commentRange: { range: segments[0], commentSyntax: syntaxLabel, isBlockComment },
+    ranges: segments,
+    selectedText,
+  };
 }
 
 /**
  * Main function to detect if a selection is inside a comment
- * Uses hardcoded tokens for reliable, fast detection
  */
 export async function detectComment(
   editor: vscode.TextEditor,
@@ -351,21 +181,5 @@ export function isRangeInComment(
   document: vscode.TextDocument,
   range: vscode.Range
 ): boolean {
-  const result = detectCommentInternal(document, new vscode.Selection(range.start, range.end));
-  return result.isInComment;
-}
-
-/**
- * Gets the full comment range for a given range (used for highlighting the entire comment)
- * This is useful for multi-line block comments where we want to highlight the entire comment block
- */
-export function getFullCommentRange(
-  document: vscode.TextDocument,
-  range: vscode.Range
-): vscode.Range | null {
-  const result = detectCommentInternal(document, new vscode.Selection(range.start, range.end));
-  if (result.isInComment && result.commentRange) {
-    return result.commentRange.range;
-  }
-  return null;
+  return detectCommentInternal(document, new vscode.Selection(range.start, range.end)).isInComment;
 }

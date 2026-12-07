@@ -1,0 +1,44 @@
+# Only compiled output, the manifest, README/CHANGELOG/LICENSE and the icon are needed at runtime.
+
+# Sources, tests and TypeScript build files
+src/**
+out/test/**
+tsconfig.json
+**/*.ts
+!node_modules/**/*.d.ts
+
+# Source maps and type declarations (not used when the extension runs)
+**/*.map
+out/**/*.d.ts
+
+# Tooling and repository files
+.eslintrc.json
+.eslintignore
+eslint.config.mjs
+eslint.config.js
+.gitignore
+.gitattributes
+.github/**
+.vscode/**
+.vscode-test/**
+.vscode-test-tmp/**
+.git/**
+.claude/**
+CLAUDE.md
+package-lock.json
+
+# Dependencies (the extension has no runtime dependencies)
+node_modules/**
+
+# Demo files and the real-VS-Code check script
+examples/**
+scripts/**
+
+# Previously built packages
+*.vsix
+**/*.vsix
+
+# Images not referenced by the manifest. The README demo GIF is rewritten to the
+# repository URL by vsce, so it does not need to be bundled (it is ~3.7 MB).
+images/icon-new.png
+images/Video.gif

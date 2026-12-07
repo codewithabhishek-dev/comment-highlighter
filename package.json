@@ -2,23 +2,19 @@
   "name": "comment-text-highlighter",
   "displayName": "Comment Text Highlighter",
   "description": "Highlight important text inside code comments with customizable colors directly in Visual Studio Code.",
-   "version": "1.0.1",
+  "version": "1.0.1",
   "publisher": "abhishekbhatta",
   "icon": "images/icon.png",
-
-    "repository": {
+  "repository": {
     "type": "git",
     "url": "https://github.com/codewithabhishek-dev/comment-highlighter.git"
   },
-
   "engines": {
     "vscode": "^1.85.0"
   },
-
   "categories": [
     "Other"
   ],
-
   "keywords": [
     "comment",
     "comment highlighter",
@@ -30,11 +26,13 @@
     "FIXME",
     "NOTE"
   ],
-
   "activationEvents": [
+    "onView:commentHighlighter.highlights",
     "onLanguage:python",
     "onLanguage:javascript",
     "onLanguage:typescript",
+    "onLanguage:javascriptreact",
+    "onLanguage:typescriptreact",
     "onLanguage:java",
     "onLanguage:csharp",
     "onLanguage:cpp",
@@ -52,10 +50,12 @@
     "onLanguage:scss",
     "onLanguage:less",
     "onLanguage:json",
+    "onLanguage:jsonc",
     "onLanguage:yaml",
     "onLanguage:markdown",
     "onLanguage:sql",
     "onLanguage:shell",
+    "onLanguage:shellscript",
     "onLanguage:bash",
     "onLanguage:powershell",
     "onLanguage:dockerfile",
@@ -77,14 +77,86 @@
     "onLanguage:vue",
     "onLanguage:svelte"
   ],
-
   "main": "./out/extension.js",
-
   "contributes": {
     "commands": [
       {
+        "command": "comment-highlighter.searchHighlights",
+        "title": "Search My Highlights",
+        "category": "Comment Highlighter",
+        "icon": "$(search)"
+      },
+      {
+        "command": "comment-highlighter.refreshHighlights",
+        "title": "Refresh My Highlights",
+        "category": "Comment Highlighter",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "comment-highlighter.openHighlight",
+        "title": "Open Highlight",
+        "category": "Comment Highlighter"
+      },
+      {
+        "command": "comment-highlighter.deleteHighlight",
+        "title": "Delete Highlight",
+        "category": "Comment Highlighter",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "comment-highlighter.filterHighlightsByCategory",
+        "title": "Filter My Highlights by Category",
+        "category": "Comment Highlighter",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "comment-highlighter.manageCategories",
+        "title": "Manage Highlight Categories",
+        "category": "Comment Highlighter"
+      },
+      {
+        "command": "comment-highlighter.createCategory",
+        "title": "Create Highlight Category",
+        "category": "Comment Highlighter"
+      },
+      {
+        "command": "comment-highlighter.editCategory",
+        "title": "Edit Highlight Category",
+        "category": "Comment Highlighter"
+      },
+      {
+        "command": "comment-highlighter.deleteCategory",
+        "title": "Delete Highlight Category",
+        "category": "Comment Highlighter"
+      },
+      {
+        "command": "comment-highlighter.setHighlightCategory",
+        "title": "Set Highlight Category",
+        "category": "Comment Highlighter"
+      },
+      {
+        "command": "comment-highlighter.changeHighlightColor",
+        "title": "Change Highlight Color",
+        "category": "Comment Highlighter"
+      },
+      {
+        "command": "comment-highlighter.changeHighlightCustomColor",
+        "title": "Set Custom Highlight Color",
+        "category": "Comment Highlighter"
+      },
+      {
         "command": "comment-highlighter.highlight",
         "title": "Highlight Comment",
+        "category": "Comment Highlighter"
+      },
+      {
+        "command": "comment-highlighter.highlightWithCategory",
+        "title": "Highlight Comment with Category or Color",
+        "category": "Comment Highlighter"
+      },
+      {
+        "command": "comment-highlighter.highlightWithCustomColor",
+        "title": "Highlight Comment with Custom Color",
         "category": "Comment Highlighter"
       },
       {
@@ -93,8 +165,18 @@
         "category": "Comment Highlighter"
       },
       {
+        "command": "comment-highlighter.removeAllHighlights",
+        "title": "Remove All Highlights in File",
+        "category": "Comment Highlighter"
+      },
+      {
         "command": "comment-highlighter.highlight.yellow",
         "title": "🟨 Yellow",
+        "category": "Comment Highlighter"
+      },
+      {
+        "command": "comment-highlighter.highlight.cyan",
+        "title": "🟦 Cyan",
         "category": "Comment Highlighter"
       },
       {
@@ -103,13 +185,13 @@
         "category": "Comment Highlighter"
       },
       {
-        "command": "comment-highlighter.highlight.blue",
-        "title": "🟦 Blue",
+        "command": "comment-highlighter.highlight.orange",
+        "title": "🟧 Orange",
         "category": "Comment Highlighter"
       },
       {
-        "command": "comment-highlighter.highlight.red",
-        "title": "🟥 Red",
+        "command": "comment-highlighter.highlight.pink",
+        "title": "🌸 Pink",
         "category": "Comment Highlighter"
       },
       {
@@ -118,12 +200,86 @@
         "category": "Comment Highlighter"
       }
     ],
-
     "menus": {
+      "view/title": [
+        {
+          "command": "comment-highlighter.searchHighlights",
+          "when": "view == commentHighlighter.highlights",
+          "group": "navigation@1"
+        },
+        {
+          "command": "comment-highlighter.refreshHighlights",
+          "when": "view == commentHighlighter.highlights",
+          "group": "navigation@2"
+        },
+        {
+          "command": "comment-highlighter.filterHighlightsByCategory",
+          "when": "view == commentHighlighter.highlights",
+          "group": "navigation@3"
+        },
+        {
+          "command": "comment-highlighter.manageCategories",
+          "when": "view == commentHighlighter.highlights",
+          "group": "navigation@4"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "comment-highlighter.setHighlightCategory",
+          "when": "view == commentHighlighter.highlights && viewItem == commentHighlighter.highlight",
+          "group": "1_modify"
+        },
+        {
+          "command": "comment-highlighter.changeHighlightColor",
+          "when": "view == commentHighlighter.highlights && viewItem == commentHighlighter.highlight",
+          "group": "1_modify"
+        },
+        {
+          "command": "comment-highlighter.changeHighlightCustomColor",
+          "when": "view == commentHighlighter.highlights && viewItem == commentHighlighter.highlight",
+          "group": "1_modify"
+        },
+        {
+          "command": "comment-highlighter.deleteHighlight",
+          "when": "view == commentHighlighter.highlights && viewItem == commentHighlighter.highlight",
+          "group": "inline"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "comment-highlighter.highlight.yellow",
+          "when": "false"
+        },
+        {
+          "command": "comment-highlighter.highlight.cyan",
+          "when": "false"
+        },
+        {
+          "command": "comment-highlighter.highlight.green",
+          "when": "false"
+        },
+        {
+          "command": "comment-highlighter.highlight.orange",
+          "when": "false"
+        },
+        {
+          "command": "comment-highlighter.highlight.pink",
+          "when": "false"
+        },
+        {
+          "command": "comment-highlighter.highlight.purple",
+          "when": "false"
+        }
+      ],
       "editor/context": [
         {
+          "command": "comment-highlighter.highlightWithCustomColor",
+          "when": "editorHasSelection && commentHighlighter.inComment",
+          "group": "comment-highlighter@0"
+        },
+        {
           "submenu": "comment-highlighter.highlightMenu",
-          "when": "editorHasSelection",
+          "when": "editorHasSelection && commentHighlighter.inComment",
           "group": "comment-highlighter@1"
         },
         {
@@ -131,33 +287,57 @@
           "when": "commentHighlighter.hasHighlight",
           "group": "comment-highlighter@2"
         }
+      ],
+      "comment-highlighter.highlightMenu": [
+        {
+          "command": "comment-highlighter.highlight.yellow",
+          "group": "colors@1"
+        },
+        {
+          "command": "comment-highlighter.highlight.cyan",
+          "group": "colors@2"
+        },
+        {
+          "command": "comment-highlighter.highlight.green",
+          "group": "colors@3"
+        },
+        {
+          "command": "comment-highlighter.highlight.orange",
+          "group": "colors@4"
+        },
+        {
+          "command": "comment-highlighter.highlight.pink",
+          "group": "colors@5"
+        },
+        {
+          "command": "comment-highlighter.highlight.purple",
+          "group": "colors@6"
+        }
       ]
     },
-
     "submenus": [
       {
         "id": "comment-highlighter.highlightMenu",
-        "label": "Highlight Comment",
-        "children": [
-          {
-            "command": "comment-highlighter.highlight.yellow"
-          },
-          {
-            "command": "comment-highlighter.highlight.green"
-          },
-          {
-            "command": "comment-highlighter.highlight.blue"
-          },
-          {
-            "command": "comment-highlighter.highlight.red"
-          },
-          {
-            "command": "comment-highlighter.highlight.purple"
-          }
-        ]
+        "label": "Highlight Comment"
       }
     ],
-
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "commentHighlighter",
+          "title": "My Highlights",
+          "icon": "images/highlights.svg"
+        }
+      ]
+    },
+    "views": {
+      "commentHighlighter": [
+        {
+          "id": "commentHighlighter.highlights",
+          "name": "My Highlights"
+        }
+      ]
+    },
     "keybindings": [
       {
         "command": "comment-highlighter.highlight",
@@ -172,35 +352,45 @@
         "when": "editorTextFocus"
       }
     ],
-
     "configuration": {
       "title": "Comment Highlighter",
       "properties": {
         "commentHighlighter.highlightColor": {
           "type": "string",
-          "default": "#ffff00",
-          "description": "Default background color for highlighted comment text."
+          "default": "",
+          "markdownDescription": "Color (hex such as `#ffff00` or a CSS color name such as `orange`) used by the **Highlight Comment** command (`Ctrl+Alt+H`). Leave it empty to pick a color each time. The color submenu in the context menu always uses the color you click."
+        },
+        "commentHighlighter.showNotifications": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a notification after highlighting or removing highlights. Warnings and messages that explain why nothing happened are always shown."
         }
       }
     }
   },
-
   "scripts": {
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile",
-    "lint": "eslint src --ext ts",
-    "package": "vsce package"
+    "test": "node --test \"out/test/**/*.test.js\"",
+    "lint": "eslint src",
+    "package": "vsce package",
+    "verify:vscode": "node scripts/verify-in-vscode.js"
   },
-
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@types/node": "^20.10.0",
     "@types/vscode": "^1.85.0",
-    "@vscode/vsce": "^2.15.0",
-    "eslint": "^8.55.0",
-    "typescript": "^5.3.0"
+    "@vscode/vsce": "^4.1.1",
+    "eslint": "^9.39.5",
+    "typescript": "^5.3.0",
+    "typescript-eslint": "^8.74.0"
   },
-
-  "license": "MIT"
+  "license": "MIT",
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "^11.0.10"
+    }
+  }
 }

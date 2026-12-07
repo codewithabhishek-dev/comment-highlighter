@@ -1,1 +1,17 @@
+# Dependencies
 node_modules/
+
+# Build output (regenerate with `npm run compile`)
+out/
+
+# Packaged extensions (regenerate with `npm run package`)
+*.vsix
+
+# Test, editor and OS artifacts
+.vscode-test/
+.vscode-test-tmp/
+coverage/
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
