@@ -189,6 +189,22 @@ function isPersistable(uri: string): boolean {
   return !NON_PERSISTED_SCHEMES.includes(scheme);
 }
 
+/**
+ * Highlights live in global state, which every VS Code window shares, so a
+ * window may only load or adopt entries that belong to its own project: files
+ * under one of its workspace folders (multi-root included) or documents it has
+ * open. Stored entries of other projects are never read into memory, so they
+ * can neither be shown nor modified (saves only write this window's URIs).
+ */
+export function isInCurrentWorkspace(uri: string): boolean {
+  const folders = vscode.workspace.workspaceFolders ?? [];
+  const inFolder = folders.some(folder => {
+    const root = folder.uri.toString().replace(/\/+$/, '');
+    return uri === root || uri.startsWith(root + '/');
+  });
+  return inFolder || vscode.workspace.textDocuments.some(document => document.uri.toString() === uri);
+}
+
 function isValidPosition(p: unknown): p is { line: number; character: number } {
   const pos = p as { line?: unknown; character?: unknown } | undefined;
   return !!pos && Number.isInteger(pos.line) && Number.isInteger(pos.character) &&
@@ -262,6 +278,9 @@ export async function loadHighlightsFromStorage(): Promise<void> {
   }
   
   for (const [uri, highlights] of Object.entries(storageData)) {
+    if (isPersistable(uri) && !isInCurrentWorkspace(uri)) {
+      continue; // another project's entry: leave it untouched in storage
+    }
     const valid = Array.isArray(highlights) ? highlights.filter(isValidSerializable) : [];
     if (!isPersistable(uri) || valid.length !== (Array.isArray(highlights) ? highlights.length : -1)) {
       markDirty(uri); // rewrite (or delete) the entry so the bad data is cleaned up
@@ -1075,7 +1094,7 @@ export async function syncFromStorage(): Promise<boolean> {
   let changed = false;
 
   for (const uri of uris) {
-    if (dirtyUris.has(uri) || !isPersistable(uri)) {
+    if (dirtyUris.has(uri) || !isPersistable(uri) || !isInCurrentWorkspace(uri)) {
       continue;
     }
     const storedEntries = Array.isArray(stored[uri]) ? (stored[uri] as unknown[]).filter(isValidSerializable) : [];

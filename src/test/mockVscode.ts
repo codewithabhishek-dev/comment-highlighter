@@ -76,6 +76,8 @@ export const state = {
   missingUris: new Set<string>(),
   /** URIs that fail with a non-"not found" error (e.g. unreachable drive). */
   unreachableUris: new Set<string>(),
+  /** Workspace folders of this window; by default one project rooted at file:/// (undefined = no folder open). */
+  workspaceFolders: [{ uri: { toString: () => 'file:///' } }] as { uri: { toString(): string } }[] | undefined,
   textDocuments: [] as { uri: { toString(): string } }[],
   diskDocuments: new Map<string, MockDocument>(),
   commandHandlers: new Map<string, (...args: any[]) => unknown>(),
@@ -142,6 +144,7 @@ export const window = {
 
 export const workspace = {
   get textDocuments() { return state.textDocuments; },
+  get workspaceFolders() { return state.workspaceFolders; },
   openTextDocument: async (uri: { toString(): string }) => {
     const document = state.textDocuments.find(candidate => candidate.uri.toString() === uri.toString()) ??
       state.diskDocuments.get(uri.toString());
